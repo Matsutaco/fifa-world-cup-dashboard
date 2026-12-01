@@ -108,6 +108,7 @@ section = st.sidebar.radio(
         "🌍 All-Time Teams",
         "🥅 Top Scorers",
         "🌟 2026 Highlights",
+        "⚔️ Player 1v1",
     ],
 )
 
@@ -410,3 +411,251 @@ elif section == "🌟 2026 Highlights":
     # --- Full performance table ---
     st.subheader("📋 Full 2026 Player Performance Table")
     st.dataframe(df_perf, use_container_width=True)
+
+# ===========================================================================
+# SECTION 5 — Player 1v1 Probability
+# ===========================================================================
+elif section == "⚔️ Player 1v1":
+    st.title("⚔️ Player 1v1 — Who Would Win?")
+    st.caption(
+        "Select two World Cup top scorers and see who has the higher probability "
+        "of winning a head-to-head duel, based on their historical World Cup statistics."
+    )
+
+    # -----------------------------------------------------------------------
+    # Build enriched player table (merge scorer stats + country team stats)
+    # -----------------------------------------------------------------------
+    @st.cache_data(show_spinner=False)
+    def build_player_scores(scorers: pd.DataFrame, teams: pd.DataFrame) -> pd.DataFrame:
+        """
+        Compute a composite performance score for each player.
+
+        Signals (all normalised 0–1 across the player pool):
+          • goals_per_match        — finishing / attacking threat  (weight 0.30)
+          • world_cup_goals        — career volume                 (weight 0.25)
+          • matches_played         — experience under pressure     (weight 0.15)
+          • tournaments_scored_in  — big-stage consistency         (weight 0.15)
+          • team win_rate_pct      — strength of team behind them  (weight 0.10)
+          • team goals_per_match   — quality of attacking system   (weight 0.05)
+        """
+        df = scorers.copy()
+
+        # Fill missing matches_played with median (Cristiano Ronaldo row)
+        df["matches_played"] = df["matches_played"].fillna(df["matches_played"].median())
+        df["goals_per_match"] = df["goals_per_match"].fillna(
+            df["world_cup_goals"] / df["matches_played"]
+        )
+
+        # Map each player's country to their team stats
+        team_win  = teams.set_index("team")["win_rate_pct"].to_dict()
+        team_gpm  = teams.set_index("team")["goals_per_match"].to_dict()
+
+        # Country name bridge (scorer CSV uses historical country names)
+        country_map = {
+            "West Germany": "Germany",
+            "Brazil": "Brazil",
+            "France": "France",
+            "Argentina": "Argentina",
+            "England": "England",
+            "Germany": "Germany",
+            "Hungary": "Hungary",
+            "Portugal": "Portugal",
+            "Poland": "Poland",
+            "Peru": "Peru",
+        }
+
+        def _team_win(country):
+            mapped = country_map.get(country, country)
+            return team_win.get(mapped, teams["win_rate_pct"].mean())
+
+        def _team_gpm(country):
+            mapped = country_map.get(country, country)
+            return team_gpm.get(mapped, teams["goals_per_match"].mean())
+
+        df["team_win_rate"] = df["country"].apply(_team_win)
+        df["team_gpm"]      = df["country"].apply(_team_gpm)
+
+        # Normalise each signal to [0, 1]
+        def norm(col):
+            mn, mx = df[col].min(), df[col].max()
+            return (df[col] - mn) / (mx - mn) if mx > mn else pd.Series(0.5, index=df.index)
+
+        df["n_gpm"]      = norm("goals_per_match")
+        df["n_goals"]    = norm("world_cup_goals")
+        df["n_matches"]  = norm("matches_played")
+        df["n_tourn"]    = norm("tournaments_scored_in")
+        df["n_team_wr"]  = norm("team_win_rate")
+        df["n_team_gpm"] = norm("team_gpm")
+
+        # Weighted composite score
+        df["composite"] = (
+            0.30 * df["n_gpm"]      +
+            0.25 * df["n_goals"]    +
+            0.15 * df["n_matches"]  +
+            0.15 * df["n_tourn"]    +
+            0.10 * df["n_team_wr"]  +
+            0.05 * df["n_team_gpm"]
+        )
+        return df
+
+    enriched = build_player_scores(df_scor, df_teams)
+    player_list = enriched["player"].tolist()
+
+    # -----------------------------------------------------------------------
+    # Player selectors
+    # -----------------------------------------------------------------------
+    st.subheader("Select Two Players")
+    col_p1, col_vs, col_p2 = st.columns([5, 1, 5])
+
+    with col_p1:
+        p1_name = st.selectbox("🔵 Player 1", player_list, index=0, key="duel_p1")
+    with col_vs:
+        st.markdown("<br><h3 style='text-align:center;color:#888'>VS</h3>", unsafe_allow_html=True)
+    with col_p2:
+        default_p2 = 1 if player_list[0] != player_list[1] else 0
+        p2_name = st.selectbox("🔴 Player 2", player_list, index=default_p2, key="duel_p2")
+
+    if p1_name == p2_name:
+        st.warning("⚠️ Please select two different players.")
+        st.stop()
+
+    p1 = enriched[enriched["player"] == p1_name].iloc[0]
+    p2 = enriched[enriched["player"] == p2_name].iloc[0]
+
+    # -----------------------------------------------------------------------
+    # Probability calculation — softmax of composite scores
+    # -----------------------------------------------------------------------
+    import math
+
+    def softmax_prob(a: float, b: float):
+        """Convert two raw scores into win probabilities via softmax."""
+        # Scale up to amplify differences
+        scale = 10.0
+        ea = math.exp(scale * a)
+        eb = math.exp(scale * b)
+        return ea / (ea + eb), eb / (ea + eb)
+
+    p1_prob, p2_prob = softmax_prob(float(p1["composite"]), float(p2["composite"]))
+
+    # -----------------------------------------------------------------------
+    # Result display
+    # -----------------------------------------------------------------------
+    st.divider()
+    st.subheader("🎯 1v1 Result")
+
+    res_l, res_m, res_r = st.columns([4, 2, 4])
+
+    with res_l:
+        st.markdown(
+            f"<div style='text-align:center'>"
+            f"<h2 style='color:#1a3a6b'>{p1_name}</h2>"
+            f"<p style='color:#555'>{p1['country']}</p>"
+            f"<h1 style='color:#2563eb;font-size:3rem'>{p1_prob:.1%}</h1>"
+            f"<p>Win probability</p>"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+        st.progress(p1_prob)
+
+    with res_m:
+        st.markdown(
+            "<div style='text-align:center;padding-top:40px'>"
+            "<h3 style='color:#888'>⚔️</h3>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
+
+    with res_r:
+        st.markdown(
+            f"<div style='text-align:center'>"
+            f"<h2 style='color:#7f1d1d'>{p2_name}</h2>"
+            f"<p style='color:#555'>{p2['country']}</p>"
+            f"<h1 style='color:#dc2626;font-size:3rem'>{p2_prob:.1%}</h1>"
+            f"<p>Win probability</p>"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+        st.progress(p2_prob)
+
+    winner = p1_name if p1_prob >= p2_prob else p2_name
+    winner_prob = max(p1_prob, p2_prob)
+    st.success(f"🏆 **{winner}** wins the duel with **{winner_prob:.1%}** probability!")
+
+    # -----------------------------------------------------------------------
+    # Side-by-side stat comparison
+    # -----------------------------------------------------------------------
+    st.divider()
+    st.subheader("📊 Head-to-Head Stats Breakdown")
+
+    stat_labels = {
+        "world_cup_goals":       "⚽ World Cup Goals",
+        "matches_played":        "🎮 Matches Played",
+        "goals_per_match":       "📈 Goals per Match",
+        "tournaments_scored_in": "🏆 Tournaments Scored In",
+        "team_win_rate":         "🌍 Country Win Rate %",
+        "composite":             "🧮 Composite Score",
+    }
+
+    rows = []
+    for col, label in stat_labels.items():
+        v1 = round(float(p1[col]), 2)
+        v2 = round(float(p2[col]), 2)
+        edge = "🔵" if v1 > v2 else ("🔴" if v2 > v1 else "—")
+        rows.append({"Stat": label, p1_name: v1, p2_name: v2, "Edge": edge})
+
+    st.dataframe(
+        pd.DataFrame(rows).set_index("Stat"),
+        use_container_width=True,
+    )
+
+    # -----------------------------------------------------------------------
+    # Visual radar-style bar comparison
+    # -----------------------------------------------------------------------
+    st.subheader("📉 Normalised Skill Comparison (0–1 scale)")
+
+    norm_labels = {
+        "n_gpm":      "Goals/Match",
+        "n_goals":    "Career Goals",
+        "n_matches":  "Experience",
+        "n_tourn":    "Consistency",
+        "n_team_wr":  "Team Strength",
+        "n_team_gpm": "Team Attack",
+    }
+
+    radar_df = pd.DataFrame(
+        {
+            p1_name: [round(float(p1[k]), 3) for k in norm_labels],
+            p2_name: [round(float(p2[k]), 3) for k in norm_labels],
+        },
+        index=list(norm_labels.values()),
+    )
+    st.bar_chart(radar_df)
+
+    # -----------------------------------------------------------------------
+    # Model explanation
+    # -----------------------------------------------------------------------
+    with st.expander("ℹ️ How is this probability calculated?"):
+        st.markdown(
+            """
+            ### Scoring Model
+
+            Each player receives a **composite score** built from six normalised (0–1) signals:
+
+            | Signal | Weight | Description |
+            |---|---|---|
+            | Goals per match | **30 %** | Finishing threat — how often they scored per game |
+            | Career WC goals | **25 %** | Total volume of goals across all tournaments |
+            | Matches played | **15 %** | Experience of performing under World Cup pressure |
+            | Tournaments scored in | **15 %** | Consistency across multiple editions |
+            | Country win rate % | **10 %** | Quality of the team supporting the player |
+            | Country goals/match | **5 %** | Attacking system behind the player |
+
+            The two composite scores are then passed through a **softmax function** (temperature = 10)
+            to convert them into a head-to-head win probability.  A higher temperature means
+            larger score differences translate into more decisive probabilities.
+
+            > ⚠️ This is a **statistical model** based purely on historical World Cup data.
+            > It does not account for age, fitness, playing position, or head-to-head records
+            > between the two players directly.
+            """
+        )
