@@ -20,6 +20,7 @@ _TOURNAMENTS_CSV = os.path.join(_HERE, "fifa_world_cup_tournaments.csv")
 _TEAMS_CSV       = os.path.join(_HERE, "fifa_world_cup_teams_all_time.csv")
 _SCORERS_CSV     = os.path.join(_HERE, "fifa_world_cup_top_scorers_all_time.csv")
 _PERF_CSV        = os.path.join(_HERE, "fifa_world_cup_2026_player_performance.csv")
+_POOL_CSV        = os.path.join(_HERE, "fifa_players_pool.csv")
 
 # ---------------------------------------------------------------------------
 # Data loaders (cached)
@@ -51,6 +52,17 @@ def load_scorers() -> pd.DataFrame:
 def load_performance() -> pd.DataFrame:
     df = pd.read_csv(_PERF_CSV)
     df.columns = df.columns.str.strip().str.lstrip("\ufeff")
+    return df
+
+@st.cache_data(show_spinner="Loading data…")
+def load_pool() -> pd.DataFrame:
+    df = pd.read_csv(_POOL_CSV)
+    df.columns = df.columns.str.strip().str.lstrip("\ufeff")
+    df["market_value_m"] = pd.to_numeric(df["market_value_m"], errors="coerce")
+    df["rating"]         = pd.to_numeric(df["rating"],         errors="coerce")
+    df["wc_goals"]       = pd.to_numeric(df["wc_goals"],       errors="coerce").fillna(0)
+    # derive era_start / era_end integers for filtering
+    df[["era_start", "era_end"]] = df["era"].str.extract(r"(\d{4})-(\d{4})").astype(int)
     return df
 
 # ---------------------------------------------------------------------------
@@ -90,6 +102,7 @@ df_tourn = load_tournaments()
 df_teams  = load_teams()
 df_scor   = load_scorers()
 df_perf   = load_performance()
+df_pool   = load_pool()
 
 # ---------------------------------------------------------------------------
 # Sidebar navigation
@@ -109,6 +122,7 @@ section = st.sidebar.radio(
         "🥅 Top Scorers",
         "🌟 2026 Highlights",
         "⚔️ Player 1v1",
+        "🧩 Team Builder",
     ],
 )
 
@@ -657,5 +671,273 @@ elif section == "⚔️ Player 1v1":
             > ⚠️ This is a **statistical model** based purely on historical World Cup data.
             > It does not account for age, fitness, playing position, or head-to-head records
             > between the two players directly.
+            """
+        )
+
+# ===========================================================================
+# SECTION 6 — Team Builder
+# ===========================================================================
+elif section == "🧩 Team Builder":
+    st.title("🧩 Best XI Team Builder")
+    st.caption(
+        "Filter by country, season, league and budget — then auto-build the best possible "
+        "starting XI (4-3-3) from the matching player pool."
+    )
+
+    # -----------------------------------------------------------------------
+    # Sidebar / filter panel
+    # -----------------------------------------------------------------------
+    st.subheader("⚙️ Filters")
+    fc1, fc2, fc3 = st.columns(3)
+    fc4, fc5 = st.columns(2)
+
+    with fc1:
+        all_countries = ["All"] + sorted(df_pool["country"].unique().tolist())
+        sel_country = st.selectbox("🌍 Country", all_countries, key="tb_country")
+
+    with fc2:
+        all_leagues = ["All"] + sorted(df_pool["league"].unique().tolist())
+        sel_league = st.selectbox("🏟️ League", all_leagues, key="tb_league")
+
+    with fc3:
+        all_eras = sorted(df_pool["era_start"].unique().tolist())
+        min_year = int(min(all_eras))
+        max_year = int(df_pool["era_end"].max())
+        season_range = st.slider(
+            "📅 Season Range",
+            min_value=min_year, max_value=max_year,
+            value=(min_year, max_year), step=4,
+            key="tb_season",
+        )
+
+    with fc4:
+        budget_enabled = st.checkbox("💰 Apply Budget Constraint", value=False, key="tb_budget_on")
+
+    with fc5:
+        budget_m = st.slider(
+            "Budget (€M)", min_value=50, max_value=2000,
+            value=500, step=50, key="tb_budget",
+            disabled=not budget_enabled,
+        )
+
+    st.divider()
+
+    # -----------------------------------------------------------------------
+    # Apply filters
+    # -----------------------------------------------------------------------
+    filtered = df_pool.copy()
+
+    if sel_country != "All":
+        filtered = filtered[filtered["country"] == sel_country]
+
+    if sel_league != "All":
+        filtered = filtered[filtered["league"] == sel_league]
+
+    # Era overlap: player's era overlaps with selected season range
+    s_start, s_end = season_range
+    filtered = filtered[
+        (filtered["era_start"] <= s_end) & (filtered["era_end"] >= s_start)
+    ]
+
+    if budget_enabled:
+        # Greedy budget: sort by rating desc, pick until budget exhausted
+        filtered = filtered.sort_values("rating", ascending=False)
+        cum_cost = filtered["market_value_m"].cumsum()
+        filtered = filtered[cum_cost <= budget_m]
+
+    # -----------------------------------------------------------------------
+    # Build Best XI (4-3-3) — greedy by rating per slot
+    # -----------------------------------------------------------------------
+    FORMATION = {
+        "GK": 1,
+        "CB": 2,
+        "RB": 1,
+        "LB": 1,
+        "CM": 3,
+        "FW": 3,
+    }
+    # Position aliases: map broad positions to slots
+    POS_ALIASES = {
+        "GK": ["GK"],
+        "CB": ["CB"],
+        "RB": ["RB"],
+        "LB": ["LB"],
+        "CM": ["CM", "MF"],
+        "FW": ["FW"],
+    }
+
+    def build_best_xi(pool: pd.DataFrame, formation: dict, aliases: dict):
+        """
+        Greedy Best XI selector.
+        For each positional slot fill with the highest-rated available player
+        who matches the position. Returns selected DataFrame + leftover pool.
+        """
+        remaining = pool.copy().sort_values("rating", ascending=False)
+        selected = []
+        for slot, count in formation.items():
+            eligible_pos = aliases[slot]
+            candidates = remaining[remaining["position"].isin(eligible_pos)]
+            picks = candidates.head(count)
+            selected.append(picks)
+            remaining = remaining.drop(picks.index)
+        return pd.concat(selected).reset_index(drop=True)
+
+    xi = build_best_xi(filtered, FORMATION, POS_ALIASES)
+
+    # -----------------------------------------------------------------------
+    # Result summary
+    # -----------------------------------------------------------------------
+    if len(xi) < 11:
+        missing = 11 - len(xi)
+        st.warning(
+            f"⚠️ Only **{len(xi)}** players found with the current filters "
+            f"(need 11 for a full XI — {missing} slot(s) unfilled). "
+            f"Try broadening your filters."
+        )
+    else:
+        st.success(f"✅ Full Best XI assembled from **{len(filtered)}** eligible players!")
+
+    total_cost   = xi["market_value_m"].sum()
+    avg_rating   = xi["rating"].mean()
+    total_wc_g   = int(xi["wc_goals"].sum())
+
+    km1, km2, km3, km4 = st.columns(4)
+    km1.metric("Players Selected", len(xi))
+    km2.metric("Squad Avg Rating", f"{avg_rating:.1f}" if len(xi) > 0 else "—")
+    km3.metric("Total Market Value", f"€{total_cost:.0f}M")
+    km4.metric("Combined WC Goals", total_wc_g)
+
+    st.divider()
+
+    # -----------------------------------------------------------------------
+    # Pitch-style visual layout (4-3-3)
+    # -----------------------------------------------------------------------
+    st.subheader("🟢 Starting XI — 4-3-3 Formation")
+
+    def _player_card(row) -> str:
+        return (
+            f"<div style='background:#1a3a6b;color:white;border-radius:8px;"
+            f"padding:8px 6px;text-align:center;margin:4px;min-width:100px'>"
+            f"<div style='font-size:0.75rem;color:#90caf9'>{row['position']}</div>"
+            f"<div style='font-weight:700;font-size:0.9rem'>{row['player']}</div>"
+            f"<div style='font-size:0.72rem;color:#ffd54f'>{row['country']}</div>"
+            f"<div style='font-size:0.72rem;color:#a5d6a7'>⭐ {int(row['rating'])} · €{int(row['market_value_m'])}M</div>"
+            f"</div>"
+        )
+
+    def _get_slot(xi_df, slot, aliases):
+        pos_list = aliases[slot]
+        return xi_df[xi_df["position"].isin(pos_list)]
+
+    if len(xi) >= 1:
+        # Row: GK
+        gk_row = _get_slot(xi, "GK", POS_ALIASES)
+        gk_html = "".join(_player_card(r) for _, r in gk_row.iterrows())
+
+        # Row: Defenders (LB, CB×2, RB)
+        lb_row = _get_slot(xi, "LB", POS_ALIASES)
+        cb_row = _get_slot(xi, "CB", POS_ALIASES)
+        rb_row = _get_slot(xi, "RB", POS_ALIASES)
+        def_html = (
+            "".join(_player_card(r) for _, r in lb_row.iterrows()) +
+            "".join(_player_card(r) for _, r in cb_row.iterrows()) +
+            "".join(_player_card(r) for _, r in rb_row.iterrows())
+        )
+
+        # Row: Midfielders
+        cm_row = _get_slot(xi, "CM", POS_ALIASES)
+        cm_html = "".join(_player_card(r) for _, r in cm_row.iterrows())
+
+        # Row: Forwards
+        fw_row = _get_slot(xi, "FW", POS_ALIASES)
+        fw_html = "".join(_player_card(r) for _, r in fw_row.iterrows())
+
+        pitch_html = f"""
+        <div style='background:linear-gradient(180deg,#2d6a4f,#1b4332);
+                    border-radius:12px;padding:20px;'>
+          <div style='display:flex;justify-content:center;gap:8px;margin-bottom:16px'>
+            {fw_html}
+          </div>
+          <div style='display:flex;justify-content:center;gap:8px;margin-bottom:16px'>
+            {cm_html}
+          </div>
+          <div style='display:flex;justify-content:center;gap:8px;margin-bottom:16px'>
+            {def_html}
+          </div>
+          <div style='display:flex;justify-content:center;gap:8px'>
+            {gk_html}
+          </div>
+        </div>
+        """
+        st.markdown(pitch_html, unsafe_allow_html=True)
+
+    st.divider()
+
+    # -----------------------------------------------------------------------
+    # Detailed squad table
+    # -----------------------------------------------------------------------
+    st.subheader("📋 Selected Squad Details")
+
+    pos_order = {"GK": 0, "LB": 1, "CB": 2, "RB": 3, "CM": 4, "MF": 5, "FW": 6}
+    xi_sorted = xi.copy()
+    xi_sorted["pos_order"] = xi_sorted["position"].map(pos_order).fillna(9)
+    xi_sorted = xi_sorted.sort_values("pos_order").drop(columns="pos_order")
+
+    display_cols = ["position", "player", "country", "club", "league",
+                    "era", "wc_goals", "rating", "market_value_m"]
+    st.dataframe(
+        xi_sorted[display_cols].rename(columns={
+            "position": "Pos", "player": "Player", "country": "Country",
+            "club": "Club", "league": "League", "era": "Era",
+            "wc_goals": "WC Goals", "rating": "Rating", "market_value_m": "Value (€M)",
+        }).reset_index(drop=True),
+        use_container_width=True,
+    )
+
+    # -----------------------------------------------------------------------
+    # Rating bar chart
+    # -----------------------------------------------------------------------
+    st.subheader("⭐ Player Ratings")
+    if len(xi_sorted) > 0:
+        rating_chart = xi_sorted.set_index("player")[["rating"]].rename(columns={"rating": "Rating"})
+        st.bar_chart(rating_chart)
+
+    # -----------------------------------------------------------------------
+    # Full eligible pool table
+    # -----------------------------------------------------------------------
+    with st.expander(f"📂 Full Eligible Pool ({len(filtered)} players)"):
+        st.dataframe(
+            filtered[display_cols].rename(columns={
+                "position": "Pos", "player": "Player", "country": "Country",
+                "club": "Club", "league": "League", "era": "Era",
+                "wc_goals": "WC Goals", "rating": "Rating", "market_value_m": "Value (€M)",
+            }).sort_values("Rating", ascending=False).reset_index(drop=True),
+            use_container_width=True,
+            height=400,
+        )
+
+    # -----------------------------------------------------------------------
+    # Explanation
+    # -----------------------------------------------------------------------
+    with st.expander("ℹ️ How does the Team Builder work?"):
+        st.markdown(
+            """
+            ### Selection Algorithm
+
+            1. **Filters applied** — country, league, season range, and optional budget cap narrow the eligible pool.
+            2. **Greedy Best XI** — the formation is **4-3-3** (GK · LB · CB · CB · RB · CM · CM · CM · FW · FW · FW).
+               For each positional slot the highest-rated available player is picked.
+            3. **Budget mode** — when enabled, players are sorted by rating (best first) and added
+               to the squad only while the cumulative market value stays within the cap.
+
+            ### Player Ratings
+            Ratings reflect each player's peak World Cup / international ability, derived from:
+            - World Cup goal-scoring record
+            - Tournament awards (Golden Boot, Golden Ball, etc.)
+            - Historical consensus peak ratings
+
+            ### Market Values
+            Market values (€M) are approximate **historical peak estimates** based on the player's
+            career era — not current transfer market prices.
             """
         )

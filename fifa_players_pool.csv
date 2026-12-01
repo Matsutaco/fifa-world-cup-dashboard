@@ -1,0 +1,85 @@
+player,country,position,club,league,era,wc_goals,rating,market_value_m
+Kylian Mbappé,France,FW,Paris Saint-Germain,Ligue 1,2018-2026,22,97,180
+Lionel Messi,Argentina,FW,Inter Miami,MLS,2006-2026,21,98,50
+Miroslav Klose,Germany,FW,Lazio,Serie A,2002-2014,16,88,20
+Ronaldo,Brazil,FW,Real Madrid,La Liga,1998-2006,15,96,25
+Gerd Müller,West Germany,FW,Bayern Munich,Bundesliga,1970-1974,14,95,10
+Harry Kane,England,FW,Bayern Munich,Bundesliga,2018-2026,14,91,100
+Just Fontaine,France,FW,Stade de Reims,Ligue 1,1958-1958,13,90,10
+Pelé,Brazil,FW,Santos,Brazilian Serie A,1958-1970,12,99,10
+Sándor Kocsis,Hungary,FW,Barcelona,La Liga,1954-1954,11,89,10
+Jürgen Klinsmann,Germany,FW,Bayern Munich,Bundesliga,1990-1998,11,87,10
+Cristiano Ronaldo,Portugal,FW,Al-Nassr,Saudi Pro League,2006-2026,11,93,30
+Helmut Rahn,West Germany,FW,Rot-Weiss Essen,Bundesliga,1954-1958,10,86,10
+Gabriel Batistuta,Argentina,FW,Fiorentina,Serie A,1994-2002,10,91,10
+Gary Lineker,England,FW,Barcelona,La Liga,1986-1990,10,88,10
+Teófilo Cubillas,Peru,FW,Alianza Lima,Peruvian Liga,1970-1978,10,85,10
+Thomas Müller,Germany,FW,Bayern Munich,Bundesliga,2010-2026,10,87,25
+Grzegorz Lato,Poland,FW,Stal Mielec,Polish Ekstraklasa,1974-1982,10,86,10
+Rodri,Spain,CM,Manchester City,Premier League,2022-2026,0,94,120
+Michael Olise,France,MF,Bayern Munich,Bundesliga,2022-2026,0,88,80
+Ferran Torres,Spain,FW,Barcelona,La Liga,2022-2026,1,84,60
+Pau Cubarsí,Spain,CB,Barcelona,La Liga,2022-2026,0,86,70
+Unai Simón,Spain,GK,Athletic Bilbao,La Liga,2022-2026,0,87,40
+Emiliano Martínez,Argentina,GK,Aston Villa,Premier League,2022-2026,0,89,35
+Zinedine Zidane,France,CM,Real Madrid,La Liga,1998-2006,5,97,15
+Ronaldinho,Brazil,MF,Barcelona,La Liga,2002-2006,3,96,15
+Xavi Hernandez,Spain,CM,Barcelona,La Liga,2006-2014,0,94,15
+Andrés Iniesta,Spain,CM,Barcelona,La Liga,2006-2014,0,93,15
+Luka Modrić,Croatia,CM,Real Madrid,La Liga,2018-2026,2,92,25
+Toni Kroos,Germany,CM,Real Madrid,La Liga,2014-2026,1,91,20
+N'Golo Kanté,France,CM,Al-Ittihad,Saudi Pro League,2018-2026,0,89,20
+Kevin De Bruyne,Belgium,CM,Manchester City,Premier League,2018-2026,0,92,80
+Erling Haaland,Norway,FW,Manchester City,Premier League,2022-2026,0,94,180
+Vinicius Jr,Brazil,FW,Real Madrid,La Liga,2022-2026,0,93,200
+Neymar,Brazil,FW,Al-Hilal,Saudi Pro League,2014-2022,6,89,30
+Antoine Griezmann,France,FW,Atlético Madrid,La Liga,2018-2026,4,88,40
+Karim Benzema,France,FW,Al-Ittihad,Saudi Pro League,2014-2022,3,90,25
+Robert Lewandowski,Poland,FW,Barcelona,La Liga,2018-2026,0,91,30
+Zlatan Ibrahimović,Sweden,FW,AC Milan,Serie A,2006-2018,0,88,10
+Didier Drogba,Ivory Coast,FW,Chelsea,Premier League,2006-2014,0,88,10
+Thierry Henry,France,FW,Arsenal,Premier League,1998-2010,3,91,15
+Luis Suárez,Uruguay,FW,Nacional,Uruguayan Primera,2010-2022,2,89,10
+Eden Hazard,Belgium,MF,Real Madrid,La Liga,2014-2022,0,88,20
+Mohamed Salah,Egypt,FW,Liverpool,Premier League,2018-2026,0,91,80
+Son Heung-min,South Korea,FW,Tottenham,Premier League,2018-2026,0,89,60
+Sadio Mané,Senegal,FW,Al-Nassr,Saudi Pro League,2018-2022,0,88,15
+Riyad Mahrez,Algeria,MF,Al-Ahli,Saudi Pro League,2014-2022,1,87,15
+Achraf Hakimi,Morocco,RB,Paris Saint-Germain,Ligue 1,2022-2026,0,88,70
+Hakim Ziyech,Morocco,MF,Galatasaray,Turkish Süper Lig,2022-2022,1,83,15
+Lamine Yamal,Spain,FW,Barcelona,La Liga,2022-2026,0,89,180
+Pedri,Spain,CM,Barcelona,La Liga,2022-2026,0,90,100
+Jude Bellingham,England,MF,Real Madrid,La Liga,2022-2026,0,92,180
+Phil Foden,England,MF,Manchester City,Premier League,2022-2026,0,90,150
+Bukayo Saka,England,MF,Arsenal,Premier League,2022-2026,0,89,130
+Jamal Musiala,Germany,MF,Bayern Munich,Bundesliga,2022-2026,0,91,150
+Florian Wirtz,Germany,MF,Bayer Leverkusen,Bundesliga,2022-2026,0,90,130
+Gavi,Spain,CM,Barcelona,La Liga,2022-2026,0,88,80
+Dani Olmo,Spain,MF,Barcelona,La Liga,2022-2026,0,86,70
+Marcus Rashford,England,FW,Manchester United,Premier League,2018-2026,0,85,60
+Raheem Sterling,England,MF,Chelsea,Premier League,2018-2022,0,84,20
+Trent Alexander-Arnold,England,RB,Real Madrid,La Liga,2022-2026,0,88,80
+Virgil van Dijk,Netherlands,CB,Liverpool,Premier League,2018-2026,0,89,50
+Matthijs de Ligt,Netherlands,CB,Manchester United,Premier League,2022-2026,0,86,55
+Frenkie de Jong,Netherlands,CM,Barcelona,La Liga,2022-2026,0,87,60
+Memphis Depay,Netherlands,FW,Atlético Madrid,La Liga,2018-2022,2,84,15
+Cody Gakpo,Netherlands,FW,Liverpool,Premier League,2022-2026,3,86,70
+Aymeric Laporte,Spain,CB,Al-Nassr,Saudi Pro League,2022-2026,0,85,20
+William Saliba,France,CB,Arsenal,Premier League,2022-2026,0,87,80
+Milan Škriniar,Slovakia,CB,Paris Saint-Germain,Ligue 1,2018-2026,0,84,30
+Marquinhos,Brazil,CB,Paris Saint-Germain,Ligue 1,2018-2026,0,87,40
+Thiago Silva,Brazil,CB,Chelsea,Premier League,2010-2022,0,86,10
+Dani Alves,Brazil,RB,São Paulo,Brazilian Serie A,2006-2022,0,87,10
+Roberto Carlos,Brazil,LB,Real Madrid,La Liga,1998-2006,0,90,10
+Cafu,Brazil,RB,AC Milan,Serie A,1998-2006,0,89,10
+Oliver Kahn,Germany,GK,Bayern Munich,Bundesliga,1998-2006,0,92,10
+Iker Casillas,Spain,GK,Real Madrid,La Liga,2002-2014,0,91,10
+Gianluigi Buffon,Italy,GK,Juventus,Serie A,2002-2014,0,91,10
+Manuel Neuer,Germany,GK,Bayern Munich,Bundesliga,2010-2022,0,90,20
+Peter Schmeichel,Denmark,GK,Manchester United,Premier League,1998-1998,0,89,10
+Alisson Becker,Brazil,GK,Liverpool,Premier League,2018-2026,0,90,60
+Ederson,Brazil,GK,Manchester City,Premier League,2018-2026,0,88,50
+Marc-André ter Stegen,Germany,GK,Barcelona,La Liga,2014-2022,0,88,25
+Franz Beckenbauer,West Germany,CB,Bayern Munich,Bundesliga,1970-1974,0,96,10
+Paolo Maldini,Italy,CB,AC Milan,Serie A,1990-2002,0,95,10
+Franco Baresi,Italy,CB,AC Milan,Serie A,1982-1994,0,92,10
