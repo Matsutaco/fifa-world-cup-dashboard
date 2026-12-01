@@ -1,0 +1,412 @@
+"""
+FIFA World Cup Dashboard
+Entry-point: streamlit run app.py
+
+An interactive multi-section dashboard exploring FIFA World Cup history
+using four datasets: tournaments, teams, top scorers, and 2026 highlights.
+"""
+
+import os
+import re
+
+import pandas as pd
+import streamlit as st
+
+# ---------------------------------------------------------------------------
+# Paths
+# ---------------------------------------------------------------------------
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_TOURNAMENTS_CSV = os.path.join(_HERE, "fifa_world_cup_tournaments.csv")
+_TEAMS_CSV       = os.path.join(_HERE, "fifa_world_cup_teams_all_time.csv")
+_SCORERS_CSV     = os.path.join(_HERE, "fifa_world_cup_top_scorers_all_time.csv")
+_PERF_CSV        = os.path.join(_HERE, "fifa_world_cup_2026_player_performance.csv")
+
+# ---------------------------------------------------------------------------
+# Data loaders (cached)
+# ---------------------------------------------------------------------------
+
+@st.cache_data(show_spinner="Loading data…")
+def load_tournaments() -> pd.DataFrame:
+    df = pd.read_csv(_TOURNAMENTS_CSV)
+    df.columns = df.columns.str.strip().str.lstrip("\ufeff")
+    df["year"] = df["year"].astype(int)
+    return df
+
+@st.cache_data(show_spinner="Loading data…")
+def load_teams() -> pd.DataFrame:
+    df = pd.read_csv(_TEAMS_CSV)
+    df.columns = df.columns.str.strip().str.lstrip("\ufeff")
+    return df
+
+@st.cache_data(show_spinner="Loading data…")
+def load_scorers() -> pd.DataFrame:
+    df = pd.read_csv(_SCORERS_CSV)
+    df.columns = df.columns.str.strip().str.lstrip("\ufeff")
+    df["world_cup_goals"] = pd.to_numeric(df["world_cup_goals"], errors="coerce")
+    df["matches_played"]  = pd.to_numeric(df["matches_played"],  errors="coerce")
+    df["goals_per_match"] = pd.to_numeric(df["goals_per_match"], errors="coerce")
+    return df
+
+@st.cache_data(show_spinner="Loading data…")
+def load_performance() -> pd.DataFrame:
+    df = pd.read_csv(_PERF_CSV)
+    df.columns = df.columns.str.strip().str.lstrip("\ufeff")
+    return df
+
+# ---------------------------------------------------------------------------
+# App config
+# ---------------------------------------------------------------------------
+st.set_page_config(
+    page_title="FIFA World Cup Dashboard",
+    page_icon="⚽",
+    layout="wide",
+)
+
+# ---------------------------------------------------------------------------
+# Shared CSS
+# ---------------------------------------------------------------------------
+st.markdown(
+    """
+    <style>
+    .metric-card {
+        background: #f0f4ff;
+        border-radius: 10px;
+        padding: 16px 20px;
+        text-align: center;
+        margin-bottom: 8px;
+    }
+    .metric-card h2 { margin: 0; font-size: 2rem; color: #1a3a6b; }
+    .metric-card p  { margin: 4px 0 0; font-size: 0.85rem; color: #555; }
+    .section-title { font-size: 1.4rem; font-weight: 700; color: #1a3a6b; margin-top: 1rem; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+# ---------------------------------------------------------------------------
+# Load all data upfront
+# ---------------------------------------------------------------------------
+df_tourn = load_tournaments()
+df_teams  = load_teams()
+df_scor   = load_scorers()
+df_perf   = load_performance()
+
+# ---------------------------------------------------------------------------
+# Sidebar navigation
+# ---------------------------------------------------------------------------
+st.sidebar.image(
+    "https://upload.wikimedia.org/wikipedia/en/thumb/e/e3/2026_FIFA_World_Cup.svg/220px-2026_FIFA_World_Cup.svg.png",
+    use_container_width=True,
+)
+st.sidebar.title("⚽ FIFA World Cup")
+st.sidebar.caption("All-Time Statistics Dashboard")
+
+section = st.sidebar.radio(
+    "Navigate",
+    [
+        "🏆 Tournament History",
+        "🌍 All-Time Teams",
+        "🥅 Top Scorers",
+        "🌟 2026 Highlights",
+    ],
+)
+
+st.sidebar.markdown("---")
+st.sidebar.caption(
+    "Data covers all FIFA World Cups from 1930 to 2026 (including the 2026 edition in USA/Canada/Mexico)."
+)
+
+# ===========================================================================
+# SECTION 1 — Tournament History
+# ===========================================================================
+if section == "🏆 Tournament History":
+    st.title("🏆 FIFA World Cup Tournament History")
+    st.caption("Every World Cup from Uruguay 1930 to USA/Canada/Mexico 2026.")
+
+    # --- KPIs ---
+    total_goals  = int(df_tourn["total_goals"].sum())
+    total_matches = int(df_tourn["matches"].sum())
+    total_editions = len(df_tourn)
+    most_wins = df_tourn.groupby("winner").size().idxmax()
+    most_wins_count = df_tourn.groupby("winner").size().max()
+
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("Editions", total_editions)
+    k2.metric("Total Matches", f"{total_matches:,}")
+    k3.metric("Total Goals", f"{total_goals:,}")
+    k4.metric("Most Titles", f"{most_wins} ({most_wins_count})")
+
+    st.divider()
+
+    # --- Goals per tournament bar chart ---
+    st.subheader("⚽ Goals Scored Per Tournament")
+    chart_df = df_tourn.set_index("year")[["total_goals"]].rename(columns={"total_goals": "Goals"})
+    st.bar_chart(chart_df)
+
+    # --- Goals per match line chart ---
+    st.subheader("📈 Average Goals Per Match Over Time")
+    gpm_df = df_tourn.set_index("year")[["goals_per_match"]].rename(columns={"goals_per_match": "Goals/Match"})
+    st.line_chart(gpm_df)
+
+    # --- Teams & Matches growth ---
+    st.subheader("📊 Tournament Scale Over Time (Teams & Matches)")
+    scale_df = df_tourn.set_index("year")[["teams", "matches"]]
+    st.line_chart(scale_df)
+
+    st.divider()
+
+    # --- Full table ---
+    st.subheader("📋 All Tournaments")
+    display_cols = ["year", "host", "winner", "runner_up", "third_place",
+                    "fourth_place", "final_score", "teams", "matches",
+                    "total_goals", "top_scorer", "top_scorer_goals", "goals_per_match"]
+    st.dataframe(
+        df_tourn[display_cols].sort_values("year", ascending=False).reset_index(drop=True),
+        use_container_width=True,
+        height=500,
+    )
+
+    # --- Winner filter ---
+    st.subheader("🔍 Filter by Winner")
+    winners = sorted(df_tourn["winner"].unique())
+    sel_winner = st.selectbox("Select a champion nation", winners)
+    filtered = df_tourn[df_tourn["winner"] == sel_winner][display_cols]
+    st.dataframe(filtered.reset_index(drop=True), use_container_width=True)
+
+# ===========================================================================
+# SECTION 2 — All-Time Teams
+# ===========================================================================
+elif section == "🌍 All-Time Teams":
+    st.title("🌍 FIFA World Cup All-Time Team Rankings")
+    st.caption("Historical performance of every nation that has appeared at a World Cup.")
+
+    # --- KPIs ---
+    total_nations = len(df_teams)
+    total_matches = int(df_teams["played"].sum())
+    top_goal_team = df_teams.loc[df_teams["goals_for"].idxmax(), "team"]
+    top_goal_total = int(df_teams["goals_for"].max())
+
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("Nations", total_nations)
+    k2.metric("Total Matches Played", f"{total_matches:,}")
+    k3.metric("Most Goals Scored", top_goal_team)
+    k4.metric(f"{top_goal_team} Goals", top_goal_total)
+
+    st.divider()
+
+    # --- Confederation filter ---
+    confs = ["All"] + sorted(df_teams["confederation"].dropna().unique().tolist())
+    sel_conf = st.selectbox("Filter by Confederation", confs)
+    view_df = df_teams if sel_conf == "All" else df_teams[df_teams["confederation"] == sel_conf]
+
+    # --- Top 15 by goals bar chart ---
+    st.subheader(f"⚽ Top 15 Teams by Goals Scored ({sel_conf})")
+    top15 = view_df.nlargest(15, "goals_for")[["team", "goals_for"]].set_index("team")
+    st.bar_chart(top15.rename(columns={"goals_for": "Goals Scored"}))
+
+    # --- Win rate scatter proxy (bar) ---
+    st.subheader(f"🏅 Top 15 Teams by Win Rate % ({sel_conf})")
+    top15_wr = view_df.nlargest(15, "win_rate_pct")[["team", "win_rate_pct"]].set_index("team")
+    st.bar_chart(top15_wr.rename(columns={"win_rate_pct": "Win Rate %"}))
+
+    # --- Titles leaderboard ---
+    st.subheader("🏆 World Cup Titles")
+    title_df = df_teams[df_teams["titles"] > 0][["team", "titles", "runners_up", "third_place", "participations"]].sort_values("titles", ascending=False)
+    st.dataframe(title_df.reset_index(drop=True), use_container_width=True)
+
+    st.divider()
+
+    # --- Full table ---
+    st.subheader("📋 Full Team Statistics")
+    cols_show = ["rank", "team", "confederation", "participations", "played",
+                 "won", "drawn", "lost", "goals_for", "goals_against",
+                 "goal_difference", "points", "win_rate_pct", "titles"]
+    st.dataframe(
+        view_df[cols_show].sort_values("rank").reset_index(drop=True),
+        use_container_width=True,
+        height=500,
+    )
+
+    # --- Team deep-dive ---
+    st.subheader("🔍 Team Deep-Dive")
+    sel_team = st.selectbox("Select a team", sorted(df_teams["team"].tolist()))
+    row = df_teams[df_teams["team"] == sel_team].iloc[0]
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Participations", int(row["participations"]))
+    c2.metric("Matches Played", int(row["played"]))
+    c3.metric("Titles 🏆", int(row["titles"]))
+    c4.metric("Win Rate", f"{row['win_rate_pct']}%")
+
+    c5, c6, c7, c8 = st.columns(4)
+    c5.metric("Won",  int(row["won"]))
+    c6.metric("Drawn", int(row["drawn"]))
+    c7.metric("Lost",  int(row["lost"]))
+    c8.metric("Goal Diff", int(row["goal_difference"]))
+
+    if pd.notna(row.get("notes")) and str(row["notes"]).strip():
+        st.info(f"ℹ️ {row['notes']}")
+
+# ===========================================================================
+# SECTION 3 — Top Scorers
+# ===========================================================================
+elif section == "🥅 Top Scorers":
+    st.title("🥅 FIFA World Cup All-Time Top Scorers")
+    st.caption("Every player who has found the net at a World Cup, ranked by career goals.")
+
+    # --- KPIs ---
+    top_scorer = df_scor.iloc[0]
+    total_scorers = len(df_scor)
+    avg_gpm = df_scor["goals_per_match"].mean()
+
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("All-Time Top Scorer", top_scorer["player"])
+    k2.metric("Goals Record", int(top_scorer["world_cup_goals"]))
+    k3.metric("Players in Table", total_scorers)
+    k4.metric("Avg Goals/Match", f"{avg_gpm:.2f}")
+
+    st.divider()
+
+    # --- Bar chart top 10 ---
+    st.subheader("🏅 Top 10 All-Time Scorers")
+    top10 = df_scor.nlargest(10, "world_cup_goals")[["player", "world_cup_goals"]].set_index("player")
+    st.bar_chart(top10.rename(columns={"world_cup_goals": "World Cup Goals"}))
+
+    # --- Goals per match (min 5 goals) ---
+    st.subheader("⚡ Best Goals-per-Match Ratio (min. 5 goals, min. 3 matches)")
+    efficiency = df_scor[
+        (df_scor["world_cup_goals"] >= 5) & (df_scor["matches_played"] >= 3)
+    ].nlargest(10, "goals_per_match")[["player", "goals_per_match", "world_cup_goals", "matches_played"]].set_index("player")
+    st.bar_chart(efficiency[["goals_per_match"]].rename(columns={"goals_per_match": "Goals/Match"}))
+
+    st.divider()
+
+    # --- Country filter ---
+    st.subheader("🔍 Filter by Country")
+    countries = ["All"] + sorted(df_scor["country"].dropna().unique().tolist())
+    sel_country = st.selectbox("Select a country", countries)
+    view_sc = df_scor if sel_country == "All" else df_scor[df_scor["country"] == sel_country]
+
+    display_cols = ["rank", "player", "country", "world_cup_goals",
+                    "matches_played", "goals_per_match", "tournaments_scored_in"]
+    st.dataframe(
+        view_sc[display_cols].sort_values("world_cup_goals", ascending=False).reset_index(drop=True),
+        use_container_width=True,
+        height=500,
+    )
+
+    # --- Player deep-dive: goals by tournament breakdown ---
+    st.subheader("📊 Player Goals-by-Tournament Breakdown")
+    sel_player = st.selectbox("Select a player", df_scor["player"].tolist())
+    row = df_scor[df_scor["player"] == sel_player].iloc[0]
+
+    raw = str(row.get("goals_by_tournament", ""))
+    parsed = {}
+    for entry in re.findall(r"(\d{4}):(\d+)", raw):
+        parsed[entry[0]] = int(entry[1])
+
+    if parsed:
+        breakdown = pd.DataFrame.from_dict(parsed, orient="index", columns=["Goals"])
+        breakdown.index.name = "Year"
+        st.bar_chart(breakdown)
+        st.caption(
+            f"{sel_player} scored **{int(row['world_cup_goals'])} goals** in "
+            f"{int(row['tournaments_scored_in'])} tournament(s)."
+        )
+    else:
+        st.info("No tournament breakdown available for this player.")
+
+# ===========================================================================
+# SECTION 4 — 2026 Highlights
+# ===========================================================================
+elif section == "🌟 2026 Highlights":
+    st.title("🌟 2026 FIFA World Cup — Player Highlights")
+    st.caption("Notable individual performances from the 2026 World Cup in USA / Canada / Mexico.")
+
+    # --- Tournament summary cards ---
+    st.subheader("🏆 2026 Tournament at a Glance")
+    t2026 = df_tourn[df_tourn["year"] == 2026].iloc[0]
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Champion 🥇", t2026["winner"])
+    c2.metric("Runner-up 🥈", t2026["runner_up"])
+    c3.metric("3rd Place 🥉", t2026["third_place"])
+    c4.metric("4th Place", t2026["fourth_place"])
+
+    c5, c6, c7, c8 = st.columns(4)
+    c5.metric("Teams", int(t2026["teams"]))
+    c6.metric("Matches", int(t2026["matches"]))
+    c7.metric("Total Goals", int(t2026["total_goals"]))
+    c8.metric("Goals/Match", float(t2026["goals_per_match"]))
+
+    st.info(f"🏟️ **Final:** {t2026['winner']} vs {t2026['runner_up']} — {t2026['final_score']}")
+
+    st.divider()
+
+    # --- Award winners ---
+    st.subheader("🏅 Award Winners")
+    awards = df_perf[df_perf["category"].isin([
+        "Golden Boot", "Golden Ball", "Golden Glove", "Best Young Player", "Runner-up for Golden Boot"
+    ])]
+
+    for _, row in awards.iterrows():
+        with st.container():
+            col_a, col_b, col_c = st.columns([2, 1, 4])
+            col_a.markdown(f"**{row['player']}** ({row['country']})")
+            col_b.markdown(f"`{row['category']}`")
+            note_text = str(row.get("note", ""))
+            val_text  = str(row.get("value", ""))
+            col_c.markdown(note_text if note_text and note_text != "nan" else val_text)
+
+    st.divider()
+
+    # --- Notable records ---
+    st.subheader("📈 Notable Records & Performances")
+    records = df_perf[~df_perf["category"].isin([
+        "Golden Boot", "Golden Ball", "Golden Glove", "Best Young Player", "Runner-up for Golden Boot"
+    ])]
+
+    for _, row in records.iterrows():
+        metric_val = row["value"] if pd.notna(row["value"]) else "—"
+        note_text  = str(row.get("note", ""))
+        label = f"{row['category']} — {row['metric']}"
+        with st.expander(f"🔹 {row['player']} ({row['country']}) · {label}"):
+            st.write(f"**Value:** {metric_val}")
+            if note_text and note_text != "nan":
+                st.caption(note_text)
+
+    st.divider()
+
+    # --- Goals comparison: Mbappé vs Messi ---
+    st.subheader("⚽ All-Time Career Goals: Mbappé vs Messi (by Tournament)")
+
+    def parse_goals(row_data):
+        raw = str(row_data.get("goals_by_tournament", ""))
+        result = {}
+        for entry in re.findall(r"(\d{4}):(\d+)", raw):
+            result[int(entry[0])] = int(entry[1])
+        return result
+
+    mbappe_row = df_scor[df_scor["player"] == "Kylian Mbappé"].iloc[0]
+    messi_row  = df_scor[df_scor["player"] == "Lionel Messi"].iloc[0]
+
+    mb_goals = parse_goals(mbappe_row)
+    ms_goals = parse_goals(messi_row)
+
+    all_years = sorted(set(list(mb_goals.keys()) + list(ms_goals.keys())))
+    comp_df = pd.DataFrame({
+        "Mbappé":  [mb_goals.get(y, 0) for y in all_years],
+        "Messi":   [ms_goals.get(y, 0) for y in all_years],
+    }, index=[str(y) for y in all_years])
+
+    st.bar_chart(comp_df)
+    st.caption(
+        f"Mbappé: **{int(mbappe_row['world_cup_goals'])} goals** across {int(mbappe_row['tournaments_scored_in'])} tournaments · "
+        f"Messi: **{int(messi_row['world_cup_goals'])} goals** across {int(messi_row['tournaments_scored_in'])} tournaments"
+    )
+
+    st.divider()
+
+    # --- Full performance table ---
+    st.subheader("📋 Full 2026 Player Performance Table")
+    st.dataframe(df_perf, use_container_width=True)
